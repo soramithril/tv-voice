@@ -87,8 +87,12 @@ def wx_word(c):   # same words as the TV (data.js, D.wxWord), lower case
     if c >= 95: return 'thunderstorms'
     return WX.get(c, 'cloudy')
 
-def weather_sentence(day):
-    """Around 7 AM, when the TV plays it: temperature and sky, feels-like if it's far off, the high, and rain or snow later."""
+SNOW = lambda c: 71 <= c <= 86 and c not in (80, 81, 82)
+WET = lambda c: 51 <= c <= 67 or 80 <= c <= 82 or c >= 95
+
+def weather(day):
+    """Around 7 AM, when the TV plays it. Returns the words ("four degrees and cloudy, feeling like one, with a high of
+    nine. Rain likely around three in the afternoon.") and what kind of day it is, for the hosts to react to."""
     u = ('https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&timezone=America%%2FToronto&forecast_days=3'
          '&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code'
          '&daily=temperature_2m_max,temperature_2m_min') % (LAT, LON)
@@ -97,15 +101,18 @@ def weather_sentence(day):
     i, j = h['time'].index(day.isoformat() + 'T07:00'), d['time'].index(day.isoformat())
     temp, feels, code = round(h['temperature_2m'][i]), round(h['apparent_temperature'][i]), h['weather_code'][i]
     hi = round(d['temperature_2m_max'][j])
-    s = "This morning it's %s and %s" % ('%s degree' % words(temp) if abs(temp) == 1 else '%s degrees' % words(temp), wx_word(code))
+    s = '%s and %s' % ('%s degree' % words(temp) if abs(temp) == 1 else '%s degrees' % words(temp), wx_word(code))
     if abs(feels - temp) >= 3: s += ', feeling like ' + words(feels)
     s += ', with a high of %s.' % words(hi)
+    later = None
     for k in range(i + 1, min(i + 13, len(h['time']))):          # 8 AM to 7 PM, like the home screen's rain/snow note
         if (h['precipitation_probability'][k] or 0) >= 50:
-            c = h['weather_code'][k]
-            s += ' %s likely around %s.' % ('Snow' if 71 <= c <= 86 and c not in (80, 81, 82) else 'Rain', hour_words(int(h['time'][k][11:13])))
+            later = h['weather_code'][k]
+            s += ' %s likely around %s.' % ('Snow' if SNOW(later) else 'Rain', hour_words(int(h['time'][k][11:13])))
             break
-    return s
+    kind = ('snow' if SNOW(code) or (later is not None and SNOW(later)) else 'rain' if WET(code) or later is not None
+            else 'cold' if feels <= -8 else 'nice' if code <= 2 and hi >= 8 else 'other')
+    return s, kind
 
 def quote_of_day(day):   # the TV's quoteOfDay(): day of the year + year x 7, through the same list
     q = json.load(open(HERE / 'quotes.json', encoding='utf-8'))
@@ -176,34 +183,45 @@ def plans_sentence(day):
     return ' '.join(s)
 
 # ---------- who says what ----------
-def cast(day, voices):
-    names = sorted(voices)
+def rotation(names, day, salt):
+    """Each name gets one turn per cycle of len(names) days, in a shuffled order, never twice in a row."""
+    names = sorted(names)
+    if len(names) <= 2: return names[(day - FIRST_DAY).days % len(names)]   # two of them just take turns
     def order(cycle):
-        o = names[:]; random.Random('host-%d' % cycle).shuffle(o); return o
-    k = (day - FIRST_DAY).days
-    cycle, pos = divmod(k, len(names))
+        o = names[:]; random.Random('%s-%d' % (salt, cycle)).shuffle(o); return o
+    cycle, pos = divmod((day - FIRST_DAY).days, len(names))
     o = order(cycle)
-    if len(names) > 1 and o[0] == order(cycle - 1)[-1]: o[0], o[1] = o[1], o[0]   # no voice two days in a row
-    host = os.environ.get('HOST') or o[pos]
-    rnd = random.Random(day.isoformat())
-    others = [n for n in names if n != host]
-    quote = os.environ.get('QUOTE_VOICE') or (rnd.choices(others, [voices[n].get('quote_weight', 1) for n in others])[0] if others else host)
-    rest = [n for n in names if n not in (host, quote)]
-    outro = rnd.choice(rest) if rest and rnd.random() < 0.35 else host                  # some days a third voice hands off
-    return host, quote, outro, rnd
+    if len(names) > 1 and o[0] == order(cycle - 1)[-1]: o[0], o[1] = o[1], o[0]
+    return o[pos]
 
-def script(day, voices):
-    host, qv, outro, rnd = cast(day, voices)
+def script(day, cfg):
+    """The two hosts chat like a little morning show about Jake's day; a third voice reads the Stoic quote.
+    Lead says hello, the other gives the weather, lead reacts (and asks what's on), the other runs through the
+    plans, the quote reader reads the thought of the day, and whoever didn't speak last hands off to GMM."""
+    lines_of, hosts = cfg['voices'], cfg['hosts']
+    lead = os.environ.get('HOST') or rotation(hosts, day, 'lead')
+    other = [h for h in hosts if h != lead][0]
+    qv = os.environ.get('QUOTE_VOICE') or rotation(cfg['quote_readers'], day, 'quote')
+    rnd = random.Random(day.isoformat())
+    say = lambda who, part, **kw: rnd.choice(lines_of[who][part]).format(me=ME, **kw)
     q = quote_of_day(day)
-    hello = rnd.choice(voices[host]['openers']).replace('{me}', ME)
-    lead = '%s It\'s %s, %s %s.' % (hello, day.strftime('%A'), day.strftime('%B'), ordinal(day.day))
-    try: lead += ' ' + weather_sentence(day)
-    except Exception as e: log('weather skipped:', type(e).__name__)
-    plans = plans_sentence(day)
-    if plans: lead += ' ' + plans
-    lead += " Here's your thought for the morning, from %s." % q['by']
-    parts = [(host, speakable(lead)), (qv, speakable(q['text'])), (outro, speakable(rnd.choice(voices[outro]['outros'])))]
-    return parts, {'host': host, 'quote': qv, 'outro': outro}
+    date = '%s, %s %s' % (day.strftime('%A'), day.strftime('%B'), ordinal(day.day))
+    try: wx, kind = weather(day)
+    except Exception as e: log('weather skipped:', type(e).__name__); wx, kind = None, None
+    plans = os.environ.get('PLANS_TEXT') or plans_sentence(day)
+    lines = [(lead, say(lead, 'hello', date=date))]
+    lines.append((other, say(other, 'weather', wx=wx) if wx else say(other, 'no_weather')))
+    react = (rnd.choice(lines_of[lead]['react'][kind]).format(me=ME) + ' ') if kind else ''
+    if plans:
+        lines.append((lead, react + say(lead, 'ask_plans')))
+        lines.append((other, say(other, 'plans', plans=plans) + ' ' + say(other, 'to_quote', by=q['by'])))
+        last = lead
+    else:
+        lines.append((lead, react + say(lead, 'to_quote', by=q['by'])))
+        last = other
+    lines.append((qv, q['text']))
+    lines.append((last, say(last, 'handoff')))
+    return [(w, speakable(t)) for w, t in lines], {'lead': lead, 'other': other, 'quote': qv}
 
 # ---------- voices ----------
 def voice_refs(names):
@@ -217,25 +235,45 @@ def voice_refs(names):
         refs[n] = (str(f), v['text'])
     return refs
 
-def speak(parts, refs):
+LINE_LUFS, SHOW_LUFS, CEILING = -18.0, -14.0, 0.89   # every line equally loud; the whole show about as loud as YouTube
+
+def loudness_to(a, target):
+    import numpy as np, pyloudnorm
+    l = pyloudnorm.Meter(SR).integrated_loudness(a.astype(np.float64))
+    return a * (10 ** ((target - l) / 20)) if np.isfinite(l) else a
+
+def limit(x, ceiling=CEILING, release=0.08):
+    """Peak limiter: turns down just the loudest moments so the show can be loud without clipping."""
+    import numpy as np
+    from scipy.ndimage import maximum_filter1d
+    env = maximum_filter1d(np.abs(x), size=2 * int(0.005 * SR) + 1)          # 5 ms look-ahead
+    want = np.minimum(1.0, ceiling / np.maximum(env, 1e-9))
+    a, g, cur = np.exp(-1.0 / (release * SR)), np.empty_like(want), 1.0
+    for i, w in enumerate(want):
+        cur = w if w < cur else a * cur + (1 - a) * w
+        g[i] = cur
+    return np.clip(x * g, -ceiling, ceiling)
+
+def speak(lines, refs, quote_voice):
     import numpy as np, torch
     from huggingface_hub import snapshot_download
     from omnivoice import OmniVoice
     torch.set_num_threads(max(1, os.cpu_count() or 1))
     t = time.time()
     model = OmniVoice.from_pretrained(snapshot_download(MODEL, revision=MODEL_REV), device_map='cpu', dtype=torch.float32)
+    prompts = {n: model.create_voice_clone_prompt(ref_audio=w, ref_text=txt) for n, (w, txt) in refs.items()}
     log('model ready in %ds' % (time.time() - t))
-    clips = []
-    for who, text in parts:
-        t = time.time()
-        wav, ref_text = refs[who]
-        a = np.asarray(model.generate(text=text, ref_audio=wav, ref_text=ref_text, language='en')[0], dtype=np.float32).squeeze()
-        rms = float(np.sqrt(np.mean(a[np.abs(a) > 0.02] ** 2))) if np.any(np.abs(a) > 0.02) else 0.1
-        clips.append(a * (0.1 / max(rms, 1e-4)))                                              # same loudness for every voice
-        log('  %-7s %4.1fs of audio in %ds' % (who, len(a) / SR, time.time() - t))
     gap = lambda s: np.zeros(int(s * SR), np.float32)
-    x = np.concatenate([gap(0.25), clips[0], gap(0.7), clips[1], gap(0.8), clips[2], gap(0.4)])
-    return x / max(1.0, float(np.abs(x).max()) / 0.95)
+    parts, prev = [gap(0.25)], None
+    for i, (who, text) in enumerate(lines):
+        t = time.time()
+        a = np.asarray(model.generate(text=text, voice_clone_prompt=prompts[who], language='en')[0], dtype=np.float32).squeeze()
+        log('  %-7s %4.1fs of audio in %ds' % (who, len(a) / SR, time.time() - t))
+        if i: parts.append(gap(0.7 if quote_voice in (who, prev) else 0.35))   # a beat before and after the quote
+        parts.append(loudness_to(a, LINE_LUFS))
+        prev = who
+    x = np.concatenate(parts + [gap(0.4)])
+    return limit(loudness_to(x, SHOW_LUFS))
 
 def mp3(x):
     import lameenc, numpy as np
@@ -260,13 +298,15 @@ def main():
             have = json.loads(http(os.environ['SKIP_IF_DONE'] + '?t=%d' % time.time())).get('date')
             if have == day.isoformat(): log('already made for', have); return
         except Exception: pass
-    voices = json.load(open(HERE / 'voices.json', encoding='utf-8'))['voices']
-    parts, who = script(day, voices)
-    log('%s: host %s, quote %s, hand-off %s' % (day, who['host'], who['quote'], who['outro']))
-    x = speak(parts, voice_refs(sorted({p[0] for p in parts})))
+    cfg = json.load(open(HERE / 'voices.json', encoding='utf-8'))
+    lines, who = script(day, cfg)
+    log('%s: %s leads with %s, %s reads the quote, %d lines' % (day, who['lead'], who['other'], who['quote'], len(lines)))
+    if os.environ.get('SHOW_SCRIPT') == '1':   # local testing only: never set in the workflow (the logs are public)
+        for w, t in lines: log('   %s: %s' % (w, t))
+    x = speak(lines, voice_refs(sorted({w for w, _ in lines})), who['quote'])
     OUT.mkdir(exist_ok=True)
     m = mp3(x)
-    if os.environ.get('PLAIN') == '1': (OUT / 'plain.mp3').write_bytes(m)
+    if os.environ.get('PLAIN') == '1': (OUT / os.environ.get('PLAIN_NAME', 'plain.mp3')).write_bytes(m)
     (OUT / 'briefing.bin').write_bytes(lock(m))
     meta = {'date': day.isoformat(), 'locked': True, 'voices': who, 'seconds': round(len(x) / SR, 1),
             'made': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')}

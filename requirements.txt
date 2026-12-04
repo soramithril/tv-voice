@@ -10,3 +10,5 @@ lameenc==1.9.0
 cryptography==50.0.1
 icalendar==7.3.2
 recurring-ical-events==3.8.2
+pyloudnorm==0.2.0
+scipy==1.18.1

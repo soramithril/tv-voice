@@ -1,35 +1,44 @@
 {
-  "_about": "The cast. Each voice's clip and what it says live in a VOICE_<NAME> secret, never in this repo (tools/pack_voice.py makes it). quote_weight: how often that voice gets the Stoic quote when it isn't hosting. openers start the good-morning ({me} = Jake); outros hand off to Good Mythical Morning.",
+  "_about": "The cast. hosts: the two voices that chat through the good-morning (who leads swaps day to day). quote_readers: who reads the Stoic quote, rotating so each gets a turn and none twice in a row. Each voice's clip lives in a VOICE_<NAME> secret, never in this repo. Lines: {me} = Jake, {date} = 'Friday, December fourth', {wx} = the weather, {plans} = today's tasks and calendar, {by} = the quote's author. react is picked by the weather: rain, snow, cold, nice or other.",
+  "hosts": ["tommy", "wizard"],
+  "quote_readers": ["stoic", "robot", "coach"],
   "voices": {
-    "wizard": {
-      "label": "Old wizard",
-      "quote_weight": 3,
-      "openers": ["Good morning, {me}.", "Ah, good morning, {me}. Up you get.", "Good morning, {me}. A fine day for an adventure, or at least for breakfast."],
-      "outros": ["Now then. Here's Good Mythical Morning.", "And now, Good Mythical Morning."]
-    },
-    "coach": {
-      "label": "Coach",
-      "quote_weight": 1,
-      "openers": ["Mornin', {me}!", "Good morning, {me}! Let's have ourselves a day.", "Rise and shine, {me}!"],
-      "outros": ["Alright, here's Good Mythical Morning. Go get 'em.", "Here's Good Mythical Morning. Have a good one, buddy."]
-    },
-    "stoic": {
-      "label": "Stoic warrior",
-      "quote_weight": 4,
-      "openers": ["Good morning, {me}. Rise.", "Good morning, {me}. The day is waiting."],
-      "outros": ["Now, Good Mythical Morning.", "Here is Good Mythical Morning."]
-    },
     "tommy": {
       "label": "Tommy",
-      "quote_weight": 2,
-      "openers": ["Good morning, {me}! Up you get, the sun's already up.", "Good morning, good morning, {me}!", "Hello there, {me}, and good morning!"],
-      "outros": ["And here's Good Mythical Morning!", "Off we go, here's Good Mythical Morning!"]
+      "hello": ["Good morning, {me}! Up you get, it's {date}!", "Rise and shine, {me}! It's {date}, and the day's already humming.", "Good morning, good morning, {me}! It's {date}."],
+      "weather": ["Out the window this morning, it's {wx}", "Here's the sky for you: it's {wx}"],
+      "no_weather": ["The weather's keeping its secrets this morning!"],
+      "react": {
+        "rain": ["Rain on the way! Bring a jacket, {me}.", "A bit of rain later. Get your walk in early!"],
+        "snow": ["Snow! Mind your step out there, {me}.", "Snowflakes coming! Boots on, {me}."],
+        "cold": ["Brr! Wrap up warm, {me}.", "Chilly, chilly! A good day for a hot drink."],
+        "nice": ["A fine bright day! Get some sun on your face, {me}.", "Lovely! Don't stay inside all day, {me}."],
+        "other": ["Not bad at all!", "A fair enough day for it!"]
+      },
+      "ask_plans": ["So, what's on for {me} today?", "And what's on the list today?"],
+      "plans": ["Let's see! {plans}", "Here's what's on. {plans}"],
+      "to_quote": ["And now, your thought for the morning, from {by}.", "Time for a little wisdom, from {by}."],
+      "handoff": ["Have a merry day, {me}! Here's Good Mythical Morning!", "Off you go! Here's Good Mythical Morning!"]
     },
-    "robot": {
-      "label": "Robot",
-      "quote_weight": 2,
-      "openers": ["Good morning, {me}. Systems online.", "Good morning, {me}. Here is your morning report."],
-      "outros": ["Starting Good Mythical Morning.", "Now playing Good Mythical Morning."]
-    }
+    "wizard": {
+      "label": "Old wizard",
+      "hello": ["Good morning, {me}. It's {date}.", "Ah, good morning, {me}. It's {date}, and the day is waiting."],
+      "weather": ["The skies tell me it's {wx}", "This morning it's {wx}"],
+      "no_weather": ["The skies are keeping quiet this morning, I'm afraid."],
+      "react": {
+        "rain": ["Rain, then. A good day for a hood, {me}.", "Rain later. Plan accordingly."],
+        "snow": ["Snow. Take your time on the roads today, {me}.", "Snow is coming. Dress warmly, and drive gently."],
+        "cold": ["A cold one. Hat and gloves, {me}.", "Cold enough to wake anyone up. Wrap up warm."],
+        "nice": ["A fine day. Don't waste it indoors, {me}.", "Fine weather. Make good use of it."],
+        "other": ["Could be worse.", "A perfectly reasonable day."]
+      },
+      "ask_plans": ["Now then, what's on {me}'s plate today?", "And what does the day hold for {me}?"],
+      "plans": ["Let me see. {plans}", "According to my notes: {plans}"],
+      "to_quote": ["And now, a thought for the morning, from {by}.", "Here's a little wisdom for the road, from {by}."],
+      "handoff": ["Make it a good one, {me}. Here's Good Mythical Morning.", "And now, Good Mythical Morning."]
+    },
+    "stoic": {"label": "Stoic warrior"},
+    "robot": {"label": "Robot"},
+    "coach": {"label": "Coach"}
   }
 }

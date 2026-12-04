@@ -3,21 +3,21 @@ name: morning
 # Records Jake's 7 AM good-morning before dawn, in his friend's voices, for the TV in his room.
 # The TV downloads it at 6:40 AM from the "today" release (and again at 7:00 if it missed it).
 #
-# GitHub's own scheduler can start jobs late, so there are two tries: 4:23 and 5:13 AM Toronto in winter
+# GitHub's own scheduler can start jobs late, so there are two tries: 3:23 and 4:43 AM Toronto in winter
 # (an hour later in summer). The second one stops straight away if the first already made today's.
-# Recording takes about 10-15 minutes on a free runner.
+# Recording takes about 25-40 minutes on a free runner (two hosts chatting, plus the quote).
 
 on:
   schedule:
-    - cron: '23 9 * * *'
-    - cron: '13 10 * * *'
+    - cron: '23 8 * * *'
+    - cron: '43 9 * * *'
   workflow_dispatch:
     inputs:
       host:
-        description: 'Host voice for this run (wizard, coach, stoic, tommy, robot). Blank = today''s pick.'
+        description: 'Which host leads this run (tommy or wizard). Blank = today''s pick.'
         required: false
       quote_voice:
-        description: 'Voice for the Stoic quote. Blank = today''s pick.'
+        description: 'Who reads the Stoic quote (stoic, robot or coach). Blank = today''s pick.'
         required: false
   # Touching .github/run makes a real recording right away (a push needs no GitHub sign-in, so Claude can do it).
   push:
@@ -31,7 +31,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: write          # to publish the release and keep the schedule alive
     steps:

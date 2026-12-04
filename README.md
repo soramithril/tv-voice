@@ -5,20 +5,25 @@ be on. The voices are Jake's friend's, cloned with [OmniVoice](https://github.co
 
 ## What happens each morning
 
-1. **4:23 AM** (Toronto, winter; 5:23 in summer) the `morning` workflow starts. A second try at 5:13 stops straight away
+1. **3:23 AM** (Toronto, winter; 4:23 in summer) the `morning` workflow starts. A second try at 4:43 stops straight away
    if the first one already made today's recording. GitHub sometimes starts scheduled jobs late, hence two.
 2. `make_morning.py` writes the script the same way the TV does (`home-tv/assets/web/home.js`, `briefingText`):
    good morning and the date, the weather around 7 AM, the day's plans (if the Notion/calendar secrets exist),
    the Stoic thought of the day (`quotes.json`, the same list and order as the TV's `quotes.js`, so it matches the home
    screen), then the hand-off to Good Mythical Morning.
-3. It picks the cast (`voices.json`):
-   - **Host**: a different voice every day, shuffled so each voice gets one turn every five days and none twice in a row.
-   - **Quote**: a second voice reads the Stoic quote (`quote_weight` sets who's picked most).
-   - **Hand-off**: usually the host; about one day in three a third voice says "Here's Good Mythical Morning".
-4. OmniVoice speaks each part on the runner's CPU (about 10–15 minutes), the parts are joined into one MP3,
-   and it's locked with the TV's public key (`tv.pub`): only the TV can open it.
+3. It casts the show (`voices.json`), like a little morning podcast about Jake's day:
+   - **Hosts**: Tommy and the wizard chat back and forth. They take turns leading: the lead says good morning, the other
+     gives the weather, the lead reacts (rain, snow, cold, a nice day) and asks what's on, the other runs through the plans.
+   - **Quote**: the stoic voice, the robot or the coach reads the Stoic quote, rotating so each gets a turn and none
+     twice in a row.
+   - **Hand-off**: whichever host didn't speak just before the quote says "Here's Good Mythical Morning".
+   Every line comes in a few versions, picked fresh each day. Edit `voices.json` to change any of it.
+4. OmniVoice speaks each line on the runner's CPU (about 25–40 minutes in all). Every line is brought to the same
+   loudness, the whole show to about YouTube's loudness (−14 LUFS, peaks limited), then it's one MP3, locked with the TV's
+   public key (`tv.pub`): only the TV can open it.
 5. `briefing.bin` (the locked MP3) and `briefing.json` (just the date and who spoke) go to the **today** release.
-   The TV downloads them at 6:40 AM, and again at 7:00 if it missed them. No recording for today → the TV uses its own voice.
+   The TV downloads them at 6:40 AM, and again at 7:00 if it missed them; a newer one made the same day replaces the
+   older one. No recording for today → the TV uses its own voice.
 
 Nothing said in the recording, and none of the voice clips, is ever in this repo or its logs.
 
@@ -41,8 +46,9 @@ Nothing said in the recording, and none of the voice clips, is ever in this repo
 
 - **Run workflow** on the Actions tab (pick a host or quote voice to hear a particular one), or change `.github/run` and push.
   Either way it publishes for the TV straight away.
-- Locally: `DATE=2026-12-25 HOST=wizard PLAIN=1 python make_morning.py` (needs the `VOICE_*` values in your environment) also
-  writes `out/plain.mp3` to listen to.
+- Locally: `DATE=2026-12-25 HOST=wizard QUOTE_VOICE=robot PLAIN=1 SHOW_SCRIPT=1 python make_morning.py` (needs the `VOICE_*`
+  values in your environment) also writes `out/plain.mp3` to listen to and prints the script. `PLANS_TEXT="..."` tries out the
+  plans part without Notion. Never set `SHOW_SCRIPT` in the workflow: its logs are public.
 - On the TV: `adb shell am start -n ca.white.hometv/.MainActivity --ez fetch_brief true`, then `--ez play_brief true`.
 
 ## Notes
