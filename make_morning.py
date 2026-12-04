@@ -96,7 +96,11 @@ def weather(day):
     u = ('https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&timezone=America%%2FToronto&forecast_days=3'
          '&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code'
          '&daily=temperature_2m_max,temperature_2m_min') % (LAT, LON)
-    w = json.loads(http(u))
+    for wait in (5, 15, 30, None):   # GitHub's runners sometimes can't reach it on the first try (Dec 4: URLError)
+        try: w = json.loads(http(u)); break
+        except Exception as e:
+            if wait is None: raise
+            log('weather: %s, trying again in %ds' % (type(e).__name__, wait)); time.sleep(wait)
     h, d = w['hourly'], w['daily']
     i, j = h['time'].index(day.isoformat() + 'T07:00'), d['time'].index(day.isoformat())
     temp, feels, code = round(h['temperature_2m'][i]), round(h['apparent_temperature'][i]), h['weather_code'][i]
@@ -221,7 +225,7 @@ def script(day, cfg):
         last = other
     lines.append((qv, q['text']))
     lines.append((last, say(last, 'handoff')))
-    return [(w, speakable(t)) for w, t in lines], {'lead': lead, 'other': other, 'quote': qv}
+    return [(w, speakable(t)) for w, t in lines], {'lead': lead, 'other': other, 'quote': qv, 'weather': bool(wx)}
 
 # ---------- voices ----------
 def voice_refs(names):
@@ -293,10 +297,11 @@ def lock(data):
 
 def main():
     day = dt.date.fromisoformat(os.environ['DATE']) if os.environ.get('DATE') else dt.datetime.now(TZ).date()
-    if os.environ.get('SKIP_IF_DONE'):
+    if os.environ.get('SKIP_IF_DONE'):   # the backup run: only if today's is missing, or was made without the weather
         try:
-            have = json.loads(http(os.environ['SKIP_IF_DONE'] + '?t=%d' % time.time())).get('date')
-            if have == day.isoformat(): log('already made for', have); return
+            have = json.loads(http(os.environ['SKIP_IF_DONE'] + '?t=%d' % time.time()))
+            if have.get('date') == day.isoformat() and have.get('voices', {}).get('weather', True):
+                log('already made for', have['date']); return
         except Exception: pass
     cfg = json.load(open(HERE / 'voices.json', encoding='utf-8'))
     lines, who = script(day, cfg)
