@@ -15,7 +15,7 @@
         "nice": ["Sun on the hills and sun on the water! Get outside, {me}!", "A golden day, hooray, hooray! Don't stay in, my lad!"],
         "other": ["Grey and still, but Tom's in good cheer, and so should you be, {me}!", "Not too wet and not too dry, a fine enough day to wander by!"]
       },
-      "ask_plans": ["And what's on for {me} today, old greybeard?", "Now then, wizard, what's young {me} up to today?"],
+      "ask_plans": ["And what's on for {me} today, wizard?", "Now then, wizard, what's young {me} up to today?"],
       "plans": ["Tom has peeked at the list! {plans}", "Let Tom see, let Tom see! {plans}"],
       "to_quote": ["Now hush, now hark, a thought for the morning, from {by}!", "And here's some wisdom, old and true, from {by}!"],
       "handoff": ["Off you go, and have a merry day! Here's Good Mythical Morning!", "Tom says, have a merry day, {me}! Here's Good Mythical Morning!"]
