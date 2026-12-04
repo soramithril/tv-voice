@@ -9,11 +9,13 @@ be on. The voices are Jake's friend's, cloned with [OmniVoice](https://github.co
    if the first one already made today's recording. GitHub sometimes starts scheduled jobs late, hence two.
 2. `make_morning.py` writes the script the same way the TV does (`home-tv/assets/web/home.js`, `briefingText`):
    good morning and the date, the weather around 7 AM, the day's plans (if the Notion/calendar secrets exist),
-   the Stoic thought of the day (`quotes.json`, the same list and order as the TV's `quotes.js`, so it matches the home
+   the coach's training report (see below), the Stoic thought of the day (`quotes.json`, the same list and order as the TV's `quotes.js`, so it matches the home
    screen), then the hand-off to Good Mythical Morning.
 3. It casts the show (`voices.json`), like a little morning podcast about Jake's day:
    - **Hosts**: Tommy and the wizard chat back and forth. They take turns leading: the lead says good morning, the other
      gives the weather, the lead reacts (rain, snow, cold, a nice day) and asks what's on, the other runs through the plans.
+   - **Coach**: when the Fitness log has something to say, the host hands to the coach for the training report, and
+     the other host brings in the quote afterwards.
    - **Quote**: the stoic voice, the robot or the coach reads the Stoic quote, rotating so each gets a turn and none
      twice in a row.
    - **Hand-off**: whichever host didn't speak just before the quote says "Here's Good Mythical Morning".
@@ -27,12 +29,28 @@ be on. The voices are Jake's friend's, cloned with [OmniVoice](https://github.co
 
 Nothing said in the recording, and none of the voice clips, is ever in this repo or its logs.
 
+## The coach's training report
+
+Read from two tables on the **Fitness** page in Notion (Command Center > Fitness), with the same `NOTION_KEY`:
+
+- **Fitness log**: one row per weigh-in, lift, run, walk or day of steps (`Date`, `Type`, `Weight lb`, `Distance km`,
+  `Minutes`, `Steps`). Claude adds the rows: what Jake says on a call, his Strava runs and walks, his step count.
+- **Fitness targets**: rows named `Protein`, `Steps`, `Goal weight` (a `Value` each) and `Cut ends` (a `Date`, counted
+  down to). A row named `Coach note` with today's `Date` adds its `Notes` as the coach's last line, for advice such as
+  an easy day.
+
+The coach says only what the log has: yesterday's run or walk and the streak, yesterday's steps, days since the last
+lift, the last weigh-in and how it moved, the protein target and the days left in the cut. An empty or unreadable log
+means no coach that morning. To check that the integration can see the tables, change `.github/check` and push: the
+`check` workflow answers in a few seconds and prints only whether it could read them, never what they hold. To drop the
+report, take `fitness_voice` out of `voices.json`.
+
 ## Secrets (Settings → Secrets and variables → Actions)
 
 | Secret | What it is |
 |---|---|
 | `VOICE_WIZARD`, `VOICE_COACH`, `VOICE_STOIC`, `VOICE_TOMMY`, `VOICE_ROBOT` | One 7–10 second clip of each voice and what it says (`tools/pack_voice.py` makes the value). Required. |
-| `NOTION_KEY` | Optional. The Notion integration secret the TV uses, so the recording can mention personal tasks (Tasks & Ideas, Project = Personal). |
+| `NOTION_KEY` | Optional. The Notion integration secret the TV uses, so the recording can mention personal tasks (Tasks & Ideas, Project = Personal) and the coach can read the Fitness page. The integration needs access to both in Notion. |
 | `ICAL_URL` | Optional. The calendar's private iCal link, the same one the TV uses. |
 
 ## Adding or changing a voice
@@ -48,7 +66,7 @@ Nothing said in the recording, and none of the voice clips, is ever in this repo
   Either way it publishes for the TV straight away.
 - Locally: `DATE=2026-12-25 HOST=wizard QUOTE_VOICE=robot PLAIN=1 SHOW_SCRIPT=1 python make_morning.py` (needs the `VOICE_*`
   values in your environment) also writes `out/plain.mp3` to listen to and prints the script. `PLANS_TEXT="..."` tries out the
-  plans part without Notion. Never set `SHOW_SCRIPT` in the workflow: its logs are public.
+  plans part without Notion, and `FITNESS_TEXT="..."` the coach's part. Never set `SHOW_SCRIPT` in the workflow: its logs are public.
 - On the TV: `adb shell am start -n ca.white.hometv/.MainActivity --ez fetch_brief true`, then `--ez play_brief true`.
 
 ## Notes

@@ -1,0 +1,28 @@
+name: check
+
+# Can the Notion integration see the Fitness tables the coach reads? A few seconds, no recording.
+# Prints only whether they could be read and how many rows, never what they hold (these logs are public).
+# Runs when .github/check changes (a push needs no GitHub sign-in, so Claude can do it), or from the Actions tab.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/check']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check
+        env:
+          NOTION_KEY: ${{ secrets.NOTION_KEY }}
+          CHECK: '1'
+        run: python make_morning.py

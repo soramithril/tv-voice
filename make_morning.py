@@ -3,7 +3,8 @@
 Jake's TV: the 7 AM good-morning, recorded before dawn in his friend's voices.
 
   1. write today's script the way the TV would (home-tv/assets/web/home.js, briefingText): good morning and the date,
-     the weather around 7 AM, his personal Notion tasks and calendar (only if those secrets exist), the Stoic thought of
+     the weather around 7 AM, his personal Notion tasks and calendar (only if those secrets exist), a word from the
+     coach about his training (from the Fitness log in Notion, if the integration can see it), the Stoic thought of
      the day (the same one the home screen shows), then the hand-off to Good Mythical Morning
   2. cast it (voices.json): a different host every day, shuffled so each voice gets its turn and never twice in a row,
      a second voice for the Stoic quote, and some days a third voice for the hand-off
@@ -25,6 +26,8 @@ LAT, LON = 44.46, -79.80                              # home, same as the TV (da
 ME = 'Jake'
 NOTION_DS = 'd885891b-8fd9-411f-90e6-ae78122e91be'   # Tasks & Ideas, same as the TV
 NOTION_DB = '14f250567afb471289b4dfbd6e2d3ae0'
+FIT_LOG = ('42c61edd-b078-8140-886f-000bc63b1adf', '42c61eddb0788136a729ff7fc36e428d')       # Fitness > Fitness log
+FIT_TARGETS = ('42c61edd-b078-8127-b79d-000b49be4c76', '42c61eddb078815ca868cb4fa1e97a47')   # Fitness > Fitness targets
 MODEL, MODEL_REV = 'k2-fsa/OmniVoice', '3fc979d1cd72492cd679c5ac2611e0d7ac047ba1'
 SR = 24000
 FIRST_DAY = dt.date(2026, 12, 1)                      # the host rotation counts days from here
@@ -46,6 +49,23 @@ def words(n):
         t, o = divmod(n, 10)
         return TENS[t - 2] + ('' if o == 0 else '-' + ONES[o])
     return str(n)
+
+def int_words(n):   # 202 -> two hundred and two, 9400 -> nine thousand four hundred
+    n = int(n)
+    if n < 0: return 'minus ' + int_words(-n)
+    if n < 100: return words(n)
+    if n < 1000:
+        h, r = divmod(n, 100)
+        return ONES[h] + ' hundred' + (' and ' + words(r) if r else '')
+    if n < 1000000:
+        t, r = divmod(n, 1000)
+        return int_words(t) + ' thousand' + (' ' + int_words(r) if r else '')
+    return str(n)
+
+def num_words(x):   # 202.6 -> two hundred and two point six, 4.0 -> four
+    x = round(float(x), 1)
+    whole, tenth = divmod(int(round(abs(x) * 10)), 10)
+    return ('minus ' if x < 0 else '') + int_words(whole) + (' point ' + ONES[tenth] if tenth else '')
 
 def ordinal(n):   # 4 -> fourth, 21 -> twenty-first, 30 -> thirtieth
     if n < 20: return ORDS[n]
@@ -122,6 +142,13 @@ def quote_of_day(day):   # the TV's quoteOfDay(): day of the year + year x 7, th
     q = json.load(open(HERE / 'quotes.json', encoding='utf-8'))
     return q[(day.timetuple().tm_yday + day.year * 7) % len(q)]
 
+def notion_query(key, ds, db, body):
+    H = lambda v: {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'Notion-Version': v}
+    try: return json.loads(http('https://api.notion.com/v1/data_sources/%s/query' % ds, body, H('2025-09-03')))
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 404): raise
+        return json.loads(http('https://api.notion.com/v1/databases/%s/query' % db, body, H('2022-06-28')))
+
 def notion_tasks(day):
     """His personal open tasks, same filter as the TV (data.js, D.notion). None when there's no NOTION_KEY secret."""
     key = os.environ.get('NOTION_KEY', '').strip()
@@ -133,11 +160,7 @@ def notion_tasks(day):
         {'property': 'Owner', 'select': {'does_not_equal': 'Claude'}},
         {'or': [{'property': 'Status', 'select': {'equals': '🔨 Doing'}}, {'property': 'Due', 'date': {'on_or_before': today}}]}]},
         'sorts': [{'property': 'Due', 'direction': 'ascending'}], 'page_size': 25}
-    H = lambda v: {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'Notion-Version': v}
-    try: r = json.loads(http('https://api.notion.com/v1/data_sources/%s/query' % NOTION_DS, body, H('2025-09-03')))
-    except urllib.error.HTTPError as e:
-        if e.code not in (400, 404): raise
-        r = json.loads(http('https://api.notion.com/v1/databases/%s/query' % NOTION_DB, body, H('2022-06-28')))
+    r = notion_query(key, NOTION_DS, NOTION_DB, body)
     items = []
     for p in r.get('results', []):
         pr = p.get('properties', {})
@@ -186,6 +209,97 @@ def plans_sentence(day):
     except Exception as e: log('notion skipped:', type(e).__name__)
     return ' '.join(s)
 
+# ---------- fitness ----------
+MOVES = {'Run': 'ran', 'Walk': 'walked', 'Ride': 'rode', 'Hike': 'hiked'}   # Fitness log "Type" -> what he did
+
+def _prop(pr, name):
+    v = pr.get(name) or {}
+    t = v.get('type')
+    if t == 'number': return v.get('number')
+    if t == 'select': return (v.get('select') or {}).get('name')
+    if t == 'date': return ((v.get('date') or {}).get('start') or '')[:10] or None
+    if t in ('title', 'rich_text'): return ''.join(x.get('plain_text', '') for x in v.get(t, [])).strip()
+    return None
+
+def fitness_data(day):
+    """The last 30 days of the Fitness log and the Fitness targets, from Notion (Command Center > Fitness). None when
+    there's no NOTION_KEY. Claude fills the log: weigh-ins and lifts Jake mentions, Strava runs and walks, steps."""
+    key = os.environ.get('NOTION_KEY', '').strip()
+    if not key: return None
+    since = (day - dt.timedelta(days=30)).isoformat()
+    r = notion_query(key, FIT_LOG[0], FIT_LOG[1], {'filter': {'property': 'Date', 'date': {'on_or_after': since}},
+                                                   'sorts': [{'property': 'Date', 'direction': 'ascending'}], 'page_size': 100})
+    rows = []
+    for p in r.get('results', []):
+        pr = p.get('properties', {})
+        d = _prop(pr, 'Date')
+        if not d or d > day.isoformat(): continue
+        rows.append({'date': dt.date.fromisoformat(d), 'type': _prop(pr, 'Type') or '', 'lb': _prop(pr, 'Weight lb'),
+                     'km': _prop(pr, 'Distance km'), 'min': _prop(pr, 'Minutes'), 'steps': _prop(pr, 'Steps')})
+    targets = {}
+    for p in notion_query(key, FIT_TARGETS[0], FIT_TARGETS[1], {'page_size': 50}).get('results', []):
+        pr = p.get('properties', {})
+        targets[(_prop(pr, 'Name') or '').lower()] = {'value': _prop(pr, 'Value'), 'date': _prop(pr, 'Date'), 'notes': _prop(pr, 'Notes') or ''}
+    return rows, targets
+
+def day_words(d, day):   # "yesterday", "on Friday", "nine days ago"
+    n = (day - d).days
+    return 'today' if n <= 0 else 'yesterday' if n == 1 else 'on ' + d.strftime('%A') if n < 7 else words(n) + ' days ago'
+
+def fitness_sentence(day, data):
+    """What the coach says: yesterday's run or walk and the streak, steps, the last lift, the last weigh-in and its
+    trend, the protein target and the days left in the cut. Only the parts the log has; nothing at all if it's empty."""
+    if not data: return ''
+    rows, targets = data
+    yest, s = day - dt.timedelta(days=1), []
+    active = {r['date'] for r in rows if r['type'] in MOVES or r['type'] in ('Lift', 'Other')}
+    did = []
+    for kind, verb in MOVES.items():
+        mine = [r for r in rows if r['date'] == yest and r['type'] == kind]
+        if not mine: continue
+        km = round(sum(r['km'] or 0 for r in mine), 1)
+        did.append('%s %s %s' % (verb, num_words(km), 'kilometre' if km == 1 else 'kilometres') if km else 'got a %s in' % kind.lower())
+    if did:
+        s.append('Yesterday you %s.' % ' and '.join(did))
+        streak = 0
+        while yest - dt.timedelta(days=streak) in active: streak += 1
+        if streak >= 2: s.append("That's %s days in a row." % words(streak))
+    steps = [r['steps'] for r in rows if r['date'] == yest and r['type'] == 'Steps' and r['steps']]
+    if steps:
+        n, goal = int(round(max(steps), -2)), (targets.get('steps') or {}).get('value')
+        s.append('%s steps yesterday%s.' % (int_words(n).capitalize(), '' if not goal else
+                 ', past your %s' % int_words(goal) if n >= goal else ', out of your %s' % int_words(goal)))
+    lifts = [r['date'] for r in rows if r['type'] == 'Lift']
+    if lifts and lifts[-1] < day:
+        n = (day - lifts[-1]).days
+        s.append('You lifted yesterday.' if n == 1 else 'Your last lift was %s days ago.' % words(n))
+    w = [r for r in rows if r['type'] == 'Weigh-in' and r['lb']]
+    if w:
+        last = w[-1]
+        t = 'Your last weigh-in, %s, was %s pounds' % (day_words(last['date'], day), num_words(last['lb']))
+        before = [r for r in w if r['date'] < last['date'] and (last['date'] - r['date']).days <= 14]
+        if before:
+            diff = round(last['lb'] - before[0]['lb'], 1)
+            since = 'yesterday' if before[0]['date'] == yest else before[0]['date'].strftime('%A') if (day - before[0]['date']).days < 7 else before[0]['date'].strftime('%B ') + ordinal(before[0]['date'].day)
+            t += (', holding steady since %s' % since if abs(diff) < 0.2 else
+                  ', %s %s since %s' % ('down' if diff < 0 else 'up', num_words(abs(diff)), since))
+        s.append(t + '.')
+    protein = (targets.get('protein') or {}).get('value')
+    if protein: s.append('Protein target today, %s grams.' % int_words(protein))
+    cut = (targets.get('cut ends') or {}).get('date')
+    if cut:
+        left = (dt.date.fromisoformat(cut) - day).days
+        if left > 0: s.append('%s %s left in the cut.' % (words(left).capitalize() if left < 100 else str(left), 'day' if left == 1 else 'days'))
+        elif left == 0: s.append("Today is the last day of the cut.")
+    note = targets.get('coach note') or {}                    # one line Claude writes for a given day, e.g. "calves need
+    if note.get('date') == day.isoformat() and note.get('notes'):   # one more easy day: walk, don't run"
+        s.append(note['notes'] if note['notes'][-1] in '.!?' else note['notes'] + '.')
+    return ' '.join(s)
+
+def fitness_text(day):
+    try: return fitness_sentence(day, fitness_data(day))
+    except Exception as e: log('fitness skipped:', type(e).__name__); return ''
+
 # ---------- who says what ----------
 def rotation(names, day, salt):
     """Each name gets one turn per cycle of len(names) days, in a shuffled order, never twice in a row."""
@@ -198,10 +312,19 @@ def rotation(names, day, salt):
     if len(names) > 1 and o[0] == order(cycle - 1)[-1]: o[0], o[1] = o[1], o[0]
     return o[pos]
 
+def in_breaths(text, limit=200):
+    """A long speech as a few shorter ones, split between sentences: the voice model is steadier on short lines."""
+    parts = []
+    for sentence in re.split(r'(?<=[.!?])\s+', text.strip()):
+        if parts and len(parts[-1]) + len(sentence) < limit: parts[-1] += ' ' + sentence
+        else: parts.append(sentence)
+    return parts
+
 def script(day, cfg):
     """The two hosts chat like a little morning show about Jake's day; a third voice reads the Stoic quote.
     Lead says hello, the other gives the weather, lead reacts (and asks what's on), the other runs through the
-    plans, the quote reader reads the thought of the day, and whoever didn't speak last hands off to GMM."""
+    plans, the coach reports on his training (when the Fitness log has something), the quote reader reads the
+    thought of the day, and whichever host didn't introduce the quote hands off to GMM."""
     lines_of, hosts = cfg['voices'], cfg['hosts']
     lead = os.environ.get('HOST') or rotation(hosts, day, 'lead')
     other = [h for h in hosts if h != lead][0]
@@ -213,16 +336,22 @@ def script(day, cfg):
     try: wx, kind = weather(day)
     except Exception as e: log('weather skipped:', type(e).__name__); wx, kind = None, None
     plans = os.environ.get('PLANS_TEXT') or plans_sentence(day)
+    coach = cfg.get('fitness_voice')
+    fit = (os.environ.get('FITNESS_TEXT') or fitness_text(day)) if coach and lines_of.get(coach, {}).get('fitness') else ''
     lines = [(lead, say(lead, 'hello', date=date))]
     lines.append((other, say(other, 'weather', wx=wx) if wx else say(other, 'no_weather')))
     react = (rnd.choice(lines_of[lead]['react'][kind]).format(me=ME) + ' ') if kind else ''
     if plans:
         lines.append((lead, react + say(lead, 'ask_plans')))
-        lines.append((other, say(other, 'plans', plans=plans) + ' ' + say(other, 'to_quote', by=q['by'])))
-        last = lead
+        nxt, said = other, say(other, 'plans', plans=plans) + ' '
     else:
-        lines.append((lead, react + say(lead, 'to_quote', by=q['by'])))
-        last = other
+        nxt, said = lead, react
+    if fit:   # the host hands to the coach, and the other host brings in the quote afterwards
+        lines.append((nxt, said + say(nxt, 'to_coach')))
+        lines += [(coach, part) for part in in_breaths(say(coach, 'fitness', fit=fit))]
+        nxt, said = (other if nxt == lead else lead), ''
+    lines.append((nxt, said + say(nxt, 'to_quote', by=q['by'])))
+    last = other if nxt == lead else lead
     lines.append((qv, q['text']))
     lines.append((last, say(last, 'handoff')))
     return [(w, speakable(t)) for w, t in lines], {'lead': lead, 'other': other, 'quote': qv, 'weather': bool(wx)}
@@ -303,6 +432,14 @@ def main():
             if have.get('date') == day.isoformat() and have.get('voices', {}).get('weather', True):
                 log('already made for', have['date']); return
         except Exception: pass
+    if os.environ.get('CHECK') == '1':   # the "check" workflow: can the Notion integration see the Fitness log? No recording,
+        try:                             # and nothing from the log is printed (the logs are public), only how much is there
+            d = fitness_data(day)
+            log('fitness: no NOTION_KEY' if d is None else 'fitness: readable, %d rows, %d targets, %s to say' % (
+                len(d[0]), len(d[1]), 'something' if fitness_sentence(day, d) else 'nothing'))
+        except urllib.error.HTTPError as e: log('fitness: not readable (HTTP %d): %s' % (e.code, 'the NOTION_KEY secret was refused' if e.code == 401 else 'share the Fitness page with the TV integration in Notion'))
+        except Exception as e: log('fitness: not readable (%s)' % type(e).__name__)
+        return
     cfg = json.load(open(HERE / 'voices.json', encoding='utf-8'))
     lines, who = script(day, cfg)
     log('%s: %s leads with %s, %s reads the quote, %d lines' % (day, who['lead'], who['other'], who['quote'], len(lines)))

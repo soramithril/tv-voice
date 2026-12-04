@@ -1,7 +1,8 @@
 {
-  "_about": "The cast. hosts: the two voices that chat through the good-morning (they take turns leading). Jake asked for the wizard to talk like Gandalf and Tommy like Tom Bombadil: these lines are written fresh in that spirit, not quoted from the books or films, so keep it that way when adding more. quote_readers: who reads the Stoic quote, rotating so each gets a turn and none twice in a row. Each voice's clip lives in a VOICE_<NAME> secret, never in this repo. Lines: {me} = Jake, {date} = 'Friday, December fourth', {wx} = the weather, {plans} = today's calendar and tasks, {by} = the quote's author. react is picked by the weather: rain, snow, cold, nice or other.",
+  "_about": "The cast. hosts: the two voices that chat through the good-morning (they take turns leading). Jake asked for the wizard to talk like Gandalf and Tommy like Tom Bombadil: these lines are written fresh in that spirit, not quoted from the books or films, so keep it that way when adding more. quote_readers: who reads the Stoic quote, rotating so each gets a turn and none twice in a row. Each voice's clip lives in a VOICE_<NAME> secret, never in this repo. Lines: {me} = Jake, {date} = 'Friday, December fourth', {wx} = the weather, {plans} = today's calendar and tasks, {by} = the quote's author, {fit} = the training report. fitness_voice: who gives the training report (from the Fitness log in Notion) after the plans and before the quote; a host's to_coach line hands over to them. Take fitness_voice out to drop the report. react is picked by the weather: rain, snow, cold, nice or other.",
   "hosts": ["tommy", "wizard"],
   "quote_readers": ["stoic", "robot", "coach"],
+  "fitness_voice": "coach",
   "voices": {
     "tommy": {
       "label": "Tommy (Tom Bombadil style)",
@@ -17,6 +18,7 @@
       },
       "ask_plans": ["And what's on for {me} today, wizard?", "Now then, wizard, what's young {me} up to today?"],
       "plans": ["Tom has peeked at the list! {plans}", "Let Tom see, let Tom see! {plans}"],
+      "to_coach": ["And now the coach, the coach! He's been counting your steps, my lad!", "But hark, here comes the coach, with news of all your running about!"],
       "to_quote": ["Now hush, now hark, a thought for the morning, from {by}!", "And here's some wisdom, old and true, from {by}!"],
       "handoff": ["Off you go, and have a merry day! Here's Good Mythical Morning!", "Tom says, have a merry day, {me}! Here's Good Mythical Morning!"]
     },
@@ -34,11 +36,15 @@
       },
       "ask_plans": ["Now, Tom, what does the day hold for our {me}?", "Tell me, Tom, what lies on {me}'s road today?"],
       "plans": ["Let me consult my notes. {plans}", "Ah, yes, I have it written here. {plans}"],
+      "to_coach": ["And now, a word from the coach on your training.", "But first, the coach would speak with you about your training."],
       "to_quote": ["And now, a little wisdom for the road, from {by}.", "Hear now a thought for the morning, from {by}."],
       "handoff": ["Go well, {me}. Here is Good Mythical Morning.", "Off you go, my friend. Here is Good Mythical Morning."]
     },
     "stoic": {"label": "Stoic warrior"},
     "robot": {"label": "Robot"},
-    "coach": {"label": "Coach"}
+    "coach": {
+      "label": "Coach",
+      "fitness": ["Coach here, {me}. {fit} Now go get it.", "Morning, {me}, coach here. {fit} Let's get to work.", "Listen up, {me}. {fit} One good day at a time."]
+    }
   }
 }
