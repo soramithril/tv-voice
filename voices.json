@@ -1,0 +1,35 @@
+{
+  "_about": "The cast. Each voice's clip and what it says live in a VOICE_<NAME> secret, never in this repo (tools/pack_voice.py makes it). quote_weight: how often that voice gets the Stoic quote when it isn't hosting. openers start the good-morning ({me} = Jake); outros hand off to Good Mythical Morning.",
+  "voices": {
+    "wizard": {
+      "label": "Old wizard",
+      "quote_weight": 3,
+      "openers": ["Good morning, {me}.", "Ah, good morning, {me}. Up you get.", "Good morning, {me}. A fine day for an adventure, or at least for breakfast."],
+      "outros": ["Now then. Here's Good Mythical Morning.", "And now, Good Mythical Morning."]
+    },
+    "coach": {
+      "label": "Coach",
+      "quote_weight": 1,
+      "openers": ["Mornin', {me}!", "Good morning, {me}! Let's have ourselves a day.", "Rise and shine, {me}!"],
+      "outros": ["Alright, here's Good Mythical Morning. Go get 'em.", "Here's Good Mythical Morning. Have a good one, buddy."]
+    },
+    "stoic": {
+      "label": "Stoic warrior",
+      "quote_weight": 4,
+      "openers": ["Good morning, {me}. Rise.", "Good morning, {me}. The day is waiting."],
+      "outros": ["Now, Good Mythical Morning.", "Here is Good Mythical Morning."]
+    },
+    "tommy": {
+      "label": "Tommy",
+      "quote_weight": 2,
+      "openers": ["Good morning, {me}! Up you get, the sun's already up.", "Good morning, good morning, {me}!", "Hello there, {me}, and good morning!"],
+      "outros": ["And here's Good Mythical Morning!", "Off we go, here's Good Mythical Morning!"]
+    },
+    "robot": {
+      "label": "Robot",
+      "quote_weight": 2,
+      "openers": ["Good morning, {me}. Systems online.", "Good morning, {me}. Here is your morning report."],
+      "outros": ["Starting Good Mythical Morning.", "Now playing Good Mythical Morning."]
+    }
+  }
+}

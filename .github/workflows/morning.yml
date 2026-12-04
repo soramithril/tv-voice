@@ -1,0 +1,93 @@
+name: morning
+
+# Records Jake's 7 AM good-morning before dawn, in his friend's voices, for the TV in his room.
+# The TV downloads it at 6:40 AM from the "today" release (and again at 7:00 if it missed it).
+#
+# GitHub's own scheduler can start jobs late, so there are two tries: 4:23 and 5:13 AM Toronto in winter
+# (an hour later in summer). The second one stops straight away if the first already made today's.
+# Recording takes about 10-15 minutes on a free runner.
+
+on:
+  schedule:
+    - cron: '23 9 * * *'
+    - cron: '13 10 * * *'
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Host voice for this run (wizard, coach, stoic, tommy, robot). Blank = today''s pick.'
+        required: false
+      quote_voice:
+        description: 'Voice for the Stoic quote. Blank = today''s pick.'
+        required: false
+  # Touching .github/run makes a real recording right away (a push needs no GitHub sign-in, so Claude can do it).
+  push:
+    branches: [main]
+    paths: ['.github/run']
+
+concurrency:
+  group: morning
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write          # to publish the release and keep the schedule alive
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # OmniVoice is about 3.3 GB from Hugging Face: download it once, keep it in the cache.
+      - name: Cache the voice model
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub/models--k2-fsa--OmniVoice
+          key: omnivoice-3fc979d1
+
+      - name: Install
+        run: pip install --quiet -r requirements.txt
+
+      - name: Record
+        env:
+          VOICE_WIZARD: ${{ secrets.VOICE_WIZARD }}
+          VOICE_COACH: ${{ secrets.VOICE_COACH }}
+          VOICE_STOIC: ${{ secrets.VOICE_STOIC }}
+          VOICE_TOMMY: ${{ secrets.VOICE_TOMMY }}
+          VOICE_ROBOT: ${{ secrets.VOICE_ROBOT }}
+          NOTION_KEY: ${{ secrets.NOTION_KEY }}
+          ICAL_URL: ${{ secrets.ICAL_URL }}
+          HOST: ${{ github.event.inputs.host }}
+          QUOTE_VOICE: ${{ github.event.inputs.quote_voice }}
+          SKIP_IF_DONE: ${{ github.event_name == 'schedule' && format('https://github.com/{0}/releases/download/today/briefing.json', github.repository) || '' }}
+          HF_HUB_DISABLE_PROGRESS_BARS: '1'
+        run: python make_morning.py
+
+      # The .bin first, then the .json that says which day it is, so the TV never pairs today's date with yesterday's audio.
+      - name: Publish for the TV
+        if: hashFiles('out/briefing.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view today >/dev/null 2>&1 || gh release create today --title "Today's good-morning" \
+            --notes "Jake's TV downloads this each morning. Locked so only the TV can play it; replaced every day."
+          gh release upload today out/briefing.bin --clobber
+          gh release upload today out/briefing.json --clobber
+          cat out/briefing.json
+
+      # GitHub switches off schedules in public repos after 60 days with no commits: leave a small one every few weeks.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        run: |
+          f=.github/alive
+          if [ ! -f "$f" ] || [ $(( $(date +%s) - $(date -d "$(cat "$f")" +%s) )) -gt 2592000 ]; then
+            date -u +%Y-%m-%d > "$f"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$f" && git commit -m "Keep the morning schedule alive" && git push
+          fi
