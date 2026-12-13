@@ -338,21 +338,33 @@ def script(day, cfg):
     plans = os.environ.get('PLANS_TEXT') or plans_sentence(day)
     coach = cfg.get('fitness_voice')
     fit = (os.environ.get('FITNESS_TEXT') or fitness_text(day)) if coach and lines_of.get(coach, {}).get('fitness') else ''
-    lines = [(lead, say(lead, 'hello', date=date))]
+    # Each host follows what he says with a saying of his own (voices.json, "asides"): its own short line, so the voice
+    # stays steady. None is used twice in a day. Before a hand-over (the question, the coach, the quote, GMM) it comes first.
+    pool = {h: rnd.sample(lines_of[h].get('asides', []), len(lines_of[h].get('asides', []))) for h in hosts}
+    aside = lambda who: [(who, pool[who].pop().format(me=ME))] if pool.get(who) else []
+    lines = [(lead, say(lead, 'hello', date=date))] + aside(lead)
     lines.append((other, say(other, 'weather', wx=wx) if wx else say(other, 'no_weather')))
+    lines += aside(other)
     react = (rnd.choice(lines_of[lead]['react'][kind]).format(me=ME) + ' ') if kind else ''
     if plans:
-        lines.append((lead, react + say(lead, 'ask_plans')))
-        nxt, said = other, say(other, 'plans', plans=plans) + ' '
+        if react: lines.append((lead, react.strip()))
+        lines += aside(lead)
+        lines.append((lead, say(lead, 'ask_plans')))
+        lines.append((other, say(other, 'plans', plans=plans)))
+        nxt, said = other, ''
     else:
-        nxt, said = lead, react
+        nxt, said = lead, ''
+        if react: lines.append((lead, react.strip()))
     if fit:   # the host hands to the coach, and the other host brings in the quote afterwards
+        lines += aside(nxt)
         lines.append((nxt, said + say(nxt, 'to_coach')))
         lines += [(coach, part) for part in in_breaths(say(coach, 'fitness', fit=fit))]
         nxt, said = (other if nxt == lead else lead), ''
+    lines += aside(nxt)
     lines.append((nxt, said + say(nxt, 'to_quote', by=q['by'])))
     last = other if nxt == lead else lead
     lines.append((qv, q['text']))
+    lines += aside(last)
     lines.append((last, say(last, 'handoff')))
     return [(w, speakable(t)) for w, t in lines], {'lead': lead, 'other': other, 'quote': qv, 'weather': bool(wx)}
 
@@ -425,7 +437,11 @@ def lock(data):
     return b'JTV1' + wrapped + nonce + AESGCM(k).encrypt(nonce, data, None)
 
 def main():
-    day = dt.date.fromisoformat(os.environ['DATE']) if os.environ.get('DATE') else dt.datetime.now(TZ).date()
+    # Which morning is this for? GitHub often starts the 3:23 AM job many hours late: by Dec 12 it was running around
+    # 8 PM the evening before, stamped that evening's date, and the TV threw every recording away as "yesterday's".
+    # So a run from noon onward is for TOMORROW morning (its date, weather and plans); before noon, for today.
+    now = dt.datetime.now(TZ)
+    day = dt.date.fromisoformat(os.environ['DATE']) if os.environ.get('DATE') else now.date() + dt.timedelta(days=1 if now.hour >= 12 else 0)
     if os.environ.get('SKIP_IF_DONE'):   # the backup run: only if today's is missing, or was made without the weather
         try:
             have = json.loads(http(os.environ['SKIP_IF_DONE'] + '?t=%d' % time.time()))

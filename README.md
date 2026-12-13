@@ -29,6 +29,15 @@ be on. The voices are Jake's friend's, cloned with [OmniVoice](https://github.co
 
 Nothing said in the recording, and none of the voice clips, is ever in this repo or its logs.
 
+## Which morning a recording is for, and the hosts' sayings (Dec 12)
+
+- GitHub was starting the 3:23 AM job about 17 hours late, around 8 PM the evening before, so every recording carried
+  the wrong date and the TV fell back to its own voice (Dec 5 to 12). `make_morning.py` now makes a run from noon
+  onward for **tomorrow** morning (date, weather, plans), and a run before noon for today.
+- After each thing a host says he adds a saying of his own (`asides` in `voices.json`): the wizard's dry and wise,
+  Tommy's in rhyme, none repeated within a day. That roughly doubles the hosts' lines, so recording takes longer
+  (the job allows 2 hours).
+
 ## The coach's training report
 
 Read from two tables on the **Fitness** page in Notion (Command Center > Fitness), with the same `NOTION_KEY`:
